@@ -3,104 +3,114 @@ package com.halil.ozel.flowsample
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Box
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.flowWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.halil.ozel.flowsample.ui.theme.FlowSampleTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
             FlowSampleTheme {
-                val flowViewModel: FlowViewModel by viewModels()
-                SecondScreen(flowViewModel = flowViewModel)
+                FlowScreen()
             }
         }
     }
+}
 
-    @Composable
-    fun FirstScreen(flowViewModel: FlowViewModel) {
-        val counter = flowViewModel.countDownTimerFlow.collectAsState(initial = 13)
-        Surface(
-            modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background
+@Composable
+fun FlowScreen(flowViewModel: FlowViewModel = viewModel()) {
+    val snackbar = remember { SnackbarHostState() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+    // SharedFlow carries events, so it is collected in an effect and not turned into state.
+    LaunchedEffect(flowViewModel, lifecycle) {
+        flowViewModel.sharedFlow.flowWithLifecycle(lifecycle).collect { snackbar.showSnackbar(it) }
+    }
+
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(innerPadding)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Text(
-                    text = counter.value.toString(),
-                    fontSize = 24.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            }
+            CountDownCard(flowViewModel)
+            HoldersCard(flowViewModel)
         }
     }
+}
 
-    @Composable
-    fun SecondScreen(flowViewModel: FlowViewModel) {
+@Composable
+private fun CountDownCard(flowViewModel: FlowViewModel) {
+    val counter by flowViewModel.counter.collectAsStateWithLifecycle()
+    val squares by flowViewModel.squares.collectAsStateWithLifecycle()
+    val latest by flowViewModel.latest.collectAsStateWithLifecycle()
 
-        val liveDataValue = flowViewModel.liveData.observeAsState()
+    Section("Flow") {
+        Text(
+            text = counter.toString(),
+            style = MaterialTheme.typography.displayLarge,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
+        Text("Multiples of 4, squared: ${squares.joinToString()}")
+        Text("mapLatest with 2 s of work: ${latest ?: "waiting for a pause"}")
+    }
+}
 
-        val stateFlowValue = flowViewModel.stateFlow.collectAsState()
+@Composable
+private fun HoldersCard(flowViewModel: FlowViewModel) {
+    val liveData by flowViewModel.liveData.observeAsState(0)
+    val stateFlow by flowViewModel.stateFlow.collectAsStateWithLifecycle()
 
-        val sharedFlowValue = flowViewModel.sharedFlow.collectAsState(initial = "")
+    Section("LiveData, StateFlow, SharedFlow") {
+        Button(onClick = flowViewModel::changeLiveDataValue, modifier = Modifier.fillMaxWidth()) {
+            Text("LiveData: $liveData")
+        }
+        Button(onClick = flowViewModel::changeStateFlowValue, modifier = Modifier.fillMaxWidth()) {
+            Text("StateFlow: $stateFlow")
+        }
+        Button(onClick = flowViewModel::changeSharedFlowValue, modifier = Modifier.fillMaxWidth()) {
+            Text("SharedFlow: send an event")
+        }
+    }
+}
 
-        Surface(color = MaterialTheme.colorScheme.background) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Column(modifier = Modifier.align(Alignment.Center)) {
-                    Text(
-                        text = liveDataValue.value ?: "",
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )
-                    Button(onClick = {
-                        flowViewModel.changeLiveDataValue()
-                    }) {
-                        Text(text = "LiveData Button")
-                    }
-                    Spacer(modifier = Modifier.padding(10.dp))
-
-                    Text(
-                        text = stateFlowValue.value ?: "",
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )
-                    Button(onClick = {
-                        flowViewModel.changeStateFlowValue()
-                    }) {
-                        Text(text = "State Flow Button")
-                    }
-
-                    Spacer(modifier = Modifier.padding(10.dp))
-
-                    Text(
-                        text = sharedFlowValue.value,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )
-                    Button(onClick = {
-                        flowViewModel.changeSharedFlowValue()
-
-                    }) {
-                        Text(text = "Shared Flow Button")
-                    }
-                }
-            }
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            content()
         }
     }
 }
