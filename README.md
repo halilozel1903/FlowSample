@@ -4,7 +4,9 @@
 
 Kotlin `Flow`, `LiveData`, `StateFlow` and `SharedFlow` next to each other on one Jetpack Compose screen, so you can see how they differ.
 
-<!-- shots -->
+| Flow, LiveData, StateFlow and SharedFlow on one screen |
+| :---: |
+| <img src="docs/screenshots/event.png" width="220" alt="Flow, LiveData, StateFlow and SharedFlow on one screen"> |
 
 ## Which one to use
 
