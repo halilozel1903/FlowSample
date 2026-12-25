@@ -16,6 +16,15 @@ launch() {
   adb logcat -c
   adb shell am start -W -n "$PKG/.MainActivity"
   sleep 6
+  dismiss_dialogs
+}
+
+# A slow emulator can report that the launcher is not responding. Close that dialog.
+dismiss_dialogs() {
+  for _ in 1 2 3; do
+    ui | grep -q "isn&apos;t responding\|isn't responding" || return 0
+    tap "Wait"
+  done
 }
 
 # Prints the UI tree of the current screen.
@@ -46,11 +55,12 @@ print((x1 + x2) // 2, (y1 + y2) // 2)
 ' "$1" "${2:-1}")"
   # shellcheck disable=SC2086
   adb shell input tap $xy
-  sleep 2
+  sleep "${TAP_WAIT:-2}"
 }
 
 # shot name "Expected text": fails when the app crashed or the text is missing.
 shot() {
+  dismiss_dialogs
   if adb logcat -d -s AndroidRuntime:E | grep -A 20 "FATAL EXCEPTION"; then
     echo "The app crashed" >&2
     exit 1
